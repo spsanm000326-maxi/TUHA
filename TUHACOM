@@ -1,0 +1,156 @@
+'use client';
+import React from "react";
+
+const API_URL = "YOUR_WEBHOOK_URL"; // thay bằng link Google Script
+
+export default function App() {
+  const [role, setRole] = React.useState(getRole());
+
+  if (role === "kitchen") return <Kitchen />;
+  if (role === "dashboard") return <Dashboard />;
+  if (role === "admin") return <Admin />;
+  return <Customer />;
+}
+
+function getRole() {
+  const p = new URLSearchParams(window.location.search);
+  return p.get("role") || "customer";
+}
+
+// ================= CUSTOMER =================
+function Customer() {
+  const [menu, setMenu] = React.useState([
+    { id: 1, name: "Nui trứng", price: 25000, img: "https://picsum.photos/200" },
+    { id: 2, name: "Mì xúc xích", price: 30000, img: "https://picsum.photos/201" }
+  ]);
+
+  const [cart, setCart] = React.useState([]);
+
+  const add = (item) => {
+    const ex = cart.find(i => i.id === item.id);
+    if (ex) {
+      setCart(cart.map(i => i.id === item.id ? { ...i, qty: i.qty + 1 } : i));
+    } else {
+      setCart([...cart, { ...item, qty: 1 }]);
+    }
+  };
+
+  const total = cart.reduce((s, i) => s + i.price * i.qty, 0);
+
+  const submit = async () => {
+    const order = {
+      cart,
+      total,
+      time: new Date().toLocaleString(),
+      status: "new"
+    };
+
+    await fetch(API_URL, {
+      method: "POST",
+      body: JSON.stringify({ type: "order", data: order })
+    });
+
+    alert("Đặt thành công");
+    setCart([]);
+  };
+
+  return (
+    <div style={{ padding: 20 }}>
+      <h1>🍜 Web Order</h1>
+
+      <h2>Menu</h2>
+      {menu.map(m => (
+        <div key={m.id}>
+          <img src={m.img} width="100" />
+          <p>{m.name} - {m.price}đ</p>
+          <button onClick={() => add(m)}>Thêm</button>
+        </div>
+      ))}
+
+      <h2>🛒 Giỏ</h2>
+      {cart.map(i => (
+        <p key={i.id}>{i.name} x{i.qty}</p>
+      ))}
+
+      <p>Tổng: {total}</p>
+      <button onClick={submit}>Đặt</button>
+    </div>
+  );
+}
+
+// ================= KITCHEN =================
+function Kitchen() {
+  const [orders, setOrders] = React.useState([]);
+
+  const load = () => {
+    fetch(API_URL + "?type=orders")
+      .then(r => r.json())
+      .then(setOrders);
+  };
+
+  const update = (id, status) => {
+    fetch(API_URL, {
+      method: "POST",
+      body: JSON.stringify({ type: "status", id, status })
+    });
+    load();
+  };
+
+  React.useEffect(() => {
+    load();
+    const i = setInterval(load, 5000);
+    return () => clearInterval(i);
+  }, []);
+
+  return (
+    <div style={{ padding: 20 }}>
+      <h2>👨‍🍳 Bếp</h2>
+      {orders.map((o, idx) => (
+        <div key={idx}>
+          <p>{o.time}</p>
+          <p>{o.status}</p>
+          <button onClick={() => update(o.id, "done")}>Xong</button>
+        </div>
+      ))}
+    </div>
+  );
+}
+
+// ================= ADMIN =================
+function Admin() {
+  return (
+    <div style={{ padding: 20 }}>
+      <h2>⚙️ Admin</h2>
+
+      <p>Link khách:</p>
+      <code>{window.location.origin}</code>
+
+      <p>Link bếp:</p>
+      <code>{window.location.origin + "?role=kitchen"}</code>
+
+      <p>Link dashboard:</p>
+      <code>{window.location.origin + "?role=dashboard"}</code>
+    </div>
+  );
+}
+
+// ================= DASHBOARD =================
+function Dashboard() {
+  const [orders, setOrders] = React.useState([]);
+
+  React.useEffect(() => {
+    fetch(API_URL + "?type=orders")
+      .then(r => r.json())
+      .then(setOrders);
+  }, []);
+
+  const revenue = orders.reduce((s, o) => s + (o.total || 0), 0);
+
+  return (
+    <div style={{ padding: 20 }}>
+      <h2>📊 Dashboard</h2>
+      <p>Đơn: {orders.length}</p>
+      <p>Doanh thu: {revenue}</p>
+    </div>
+  );
+}
